@@ -1,0 +1,86 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Play Evil Dhvanil</title>
+<style>
+body{margin:0;background:#2c2352;color:#efdcff;font:16px system-ui,sans-serif;text-align:center;padding:12px}
+h1{font:italic 700 2.2rem Georgia,serif;color:#f7a8bd;margin:8px}
+#board{display:grid;grid-template-columns:repeat(8,1fr);width:min(100%,576px,76vh);margin:8px auto}
+#board button{aspect-ratio:1;border:0;padding:0;background:#977cb6;position:relative;min-width:0}
+#board .l{background:#e7ddf4}#board .last{background:#aaa23a}#board .l.last{background:#cdd26a}#board .sel{background:#6fa8dc}
+#board .to::after{content:"";position:absolute;inset:40%;border-radius:50%;background:#4a2f6b}
+svg{width:100%;height:100%;display:block}
+.bar button{font:inherit;margin:4px;padding:8px 14px;background:#f7a8bd;color:#2c2352;border:0;border-radius:6px}
+</style>
+<h1>Evil Dhvanil</h1><div id="status" aria-live="polite">Loading…</div><div id="board"></div>
+<div class="bar"><button onclick="newGame('w')">New game as White</button><button onclick="newGame('b')">New game as Black</button></div>
+<script src="chess.js"></script><script src="brain.js"></script>
+<script>
+const SHAPES={"1": [["p", [42, 50, 58, 50, 70, 80, 30, 80]], ["o", [36, 26, 64, 54]]], "2": [["p", [30, 80, 34, 62, 50, 48, 30, 54, 18, 44, 22, 34, 44, 20, 46, 8, 58, 18, 72, 30, 76, 54, 70, 80]]], "3": [["p", [42, 58, 58, 58, 68, 80, 32, 80]], ["p", [50, 16, 66, 38, 62, 55, 50, 62, 38, 55, 34, 38]], ["o", [43, 7, 57, 21]]], "4": [["p", [28, 20, 39, 20, 39, 30, 45, 30, 45, 20, 55, 20, 55, 30, 61, 30, 61, 20, 72, 20, 72, 42, 65, 49, 68, 80, 32, 80, 35, 49, 28, 42]]], "5": [["p", [30, 80, 17, 28, 34, 50, 37, 18, 50, 46, 63, 18, 66, 50, 83, 28, 70, 80]], ["o", [11, 20, 23, 32]], ["o", [31, 10, 43, 22]], ["o", [57, 10, 69, 22]], ["o", [77, 20, 89, 32]]], "6": [["p", [32, 80, 20, 48, 32, 35, 50, 42, 68, 35, 80, 48, 68, 80]], ["p", [45, 6, 55, 6, 55, 15, 64, 15, 64, 25, 55, 25, 55, 40, 45, 40, 45, 25, 36, 25, 36, 15, 45, 15]]]},BASE=["p", [22, 78, 78, 78, 84, 92, 16, 92]];
+const $=id=>document.getElementById(id);
+let game=new Chess(),human='w',sel=null,bot,engine,ready=false,thinking=false,stale=false,lines={},id=0;
+function art(p){
+  const [fill,edge]=p.color==='w'?['#f7a8bd','#35204a']:['#2c2352','#efdcff'];
+  let h='';
+  for(const[k,v]of[...SHAPES[TYPE[p.type]],BASE]){
+    const a=`fill="${fill}" stroke="${edge}" stroke-width="2.5"`;
+    h+=k==='p'?`<polygon points="${v}" ${a}/>`:`<ellipse cx="${(v[0]+v[2])/2}" cy="${(v[1]+v[3])/2}" rx="${(v[2]-v[0])/2}" ry="${(v[3]-v[1])/2}" ${a}/>`;
+  }
+  if(p.type==='n')h+=`<ellipse cx="46.5" cy="31.5" rx="3.5" ry="3.5" fill="${edge}"/>`;
+  return `<svg viewBox="0 0 100 100">${h}</svg>`;
+}
+function draw(){
+  const last=game.history({verbose:true}).pop();
+  const to=sel?game.moves({square:sel,verbose:true}).map(m=>m.to):[];
+  $('board').innerHTML='';
+  for(let i=0;i<64;i++){
+    const c=human==='w'?i%8:7-i%8, r=human==='w'?7-(i>>3):i>>3, s='abcdefgh'[c]+(r+1), p=game.get(s);
+    const b=document.createElement('button');
+    b.className=[(c+r)%2?'l':'',last&&(s===last.from||s===last.to)?'last':'',s===sel?'sel':'',to.includes(s)?'to':''].join(' ');
+    b.setAttribute('aria-label',s+(p?' '+p.color+p.type:''));
+    if(p)b.innerHTML=art(p);
+    b.onclick=()=>click(s,p);
+    $('board').append(b);
+  }
+  if(game.game_over())$('status').textContent='Game over: '+(game.in_checkmate()?(game.turn()==='w'?'0-1':'1-0'):'draw');
+}
+function click(s,p){
+  if(!ready||game.turn()!==human||game.game_over())return;
+  if(p&&p.color===human)sel=s;
+  else if(sel&&game.move({from:sel,to:s,promotion:'q'})){sel=null;draw();return botMove();}
+  draw();
+}
+function botMove(){
+  if(game.game_over()||game.turn()===human||thinking)return;
+  thinking=true;lines={};$('status').textContent='Thinking…';
+  engine.postMessage('position fen '+game.fen());
+  engine.postMessage('go depth 12');
+}
+function newGame(c){
+  if(!ready)return;
+  if(thinking){stale=true;engine.postMessage('stop');}
+  game=new Chess();human=c;sel=null;
+  $('status').textContent='You are '+(c==='w'?'White':'Black');
+  draw();botMove();
+}
+function onLine(t){
+  if(t==='readyok'){ready=true;newGame(human);return;}
+  const m=t.match(/ multipv (\d+) score (cp|mate) (-?\d+).* pv (\S+)/);
+  if(m&&!/bound/.test(t)){const n=+m[3];lines[m[1]]=[m[4],m[2]==='cp'?n:(n>0?10000-n:-10000-n)];}
+  if(t.startsWith('bestmove')){
+    thinking=false;
+    if(stale){stale=false;botMove();return;}
+    const all=Object.values(lines),best=Math.max(...all.map(x=>x[1])),c={};
+    for(const[u,s]of all)if(best-s<=200)c[u]=best-s;
+    const r=pick(bot,game,c),san=game.move(r.move).san;
+    $('status').textContent=`Evil Dhvanil played ${san} (${r.source})`;
+    draw();
+  }
+}
+draw();
+fetch('bot.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{
+  bot=j;
+  engine=new Worker(typeof WebAssembly==='object'?'stockfish.js':'stockfish.asm.js');
+  engine.onmessage=e=>onLine(e.data);
+  engine.postMessage('setoption name MultiPV value 10');
+  engine.postMessage('isready');
+}).catch(()=>$('status').textContent='The bot could not load. Upload all the files to a web host and open its link.');
+</script>
