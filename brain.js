@@ -1,4 +1,6 @@
-// The same rules as choose() in my_chess_bot.py
+// Higher = weaker. 220 matched my average error when measured
+const LOOSENESS=220;
+// Based on the rules as choose() in my_chess_bot.py
 const TYPE={p:1,n:2,b:3,r:4,q:5,k:6}, VAL=[0,1,3,3,5,9,0];
 const idx=s=>[s.charCodeAt(0)-97, +s[1]-1];
 function attackers(game,color,sq){
@@ -48,8 +50,10 @@ function pick(bot,game,cands){
     for(const[u,w]of usable) if((r-=w)<=0) return {move:legal[u],source:'from my games'};
     return {move:legal[usable[0][0]],source:'from my games'};
   }
-  let best,top=-Infinity;
-  for(const u in cands){const s=logit(bot,features(game,legal[u]))-cands[u]/bot.t;if(s>top){top=s;best=u;}}
-  return {move:legal[best],source:'predicted'};
+  // Choose at random, so it can go wrong about as often as I do
+  const us=Object.keys(cands),w=us.map(u=>Math.exp(logit(bot,features(game,legal[u]))-cands[u]/LOOSENESS));
+  let r=Math.random()*w.reduce((a,x)=>a+x,0),i=0;
+  while(i<us.length-1&&(r-=w[i])>0)i++;
+  return {move:legal[us[i]],source:'predicted'};
 }
 if(typeof module!=='undefined')module.exports={features,logit,epd,pick};

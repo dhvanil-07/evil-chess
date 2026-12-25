@@ -52,7 +52,7 @@ function botMove(){
   if(game.game_over()||game.turn()===human||thinking)return;
   thinking=true;lines={};$('status').textContent='Thinking…';
   engine.postMessage('position fen '+game.fen());
-  engine.postMessage('go depth 12');
+  engine.postMessage('go depth 8');
 }
 function newGame(c){
   if(!ready)return;
@@ -69,7 +69,7 @@ function onLine(t){
     thinking=false;
     if(stale){stale=false;botMove();return;}
     const all=Object.values(lines),best=Math.max(...all.map(x=>x[1])),c={};
-    for(const[u,s]of all)if(best-s<=200)c[u]=best-s;
+    for(const[u,s]of all)c[u]=Math.min(1000,best-s);
     const r=pick(bot,game,c),san=game.move(r.move).san;
     $('status').textContent=`Evil Dhvanil played ${san} (${r.source})`;
     draw();
@@ -80,7 +80,7 @@ fetch('bot.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{
   bot=j;
   engine=new Worker(typeof WebAssembly==='object'?'stockfish.js':'stockfish.asm.js');
   engine.onmessage=e=>onLine(e.data);
-  engine.postMessage('setoption name MultiPV value 10');
+  engine.postMessage('setoption name MultiPV value 500');
   engine.postMessage('isready');
 }).catch(()=>$('status').textContent='The bot could not load. Upload all the files to a web host and open its link.');
 </script>
