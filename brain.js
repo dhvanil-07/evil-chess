@@ -1,5 +1,5 @@
 // Higher = weaker. 220 matched my average error when measured
-const LOOSENESS=220;
+const LOOSENESS=150;
 // Based on the rules as choose() in my_chess_bot.py
 const TYPE={p:1,n:2,b:3,r:4,q:5,k:6}, VAL=[0,1,3,3,5,9,0];
 const idx=s=>[s.charCodeAt(0)-97, +s[1]-1];
